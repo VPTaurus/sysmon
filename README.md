@@ -42,6 +42,8 @@ statistics logging and anomaly detection. Single small `.exe`, no admin rights, 
   battery health; logged with the other statistics; "disk responding slowly" anomaly rule.
 - **Widget / dashboard switching** – the widget steps aside while the dashboard is open and comes back on close,
   minimise or Esc.
+- **Standby markers** – periods when the PC was in Modern Standby or sleep (read from Windows' event log) are drawn as
+  grey bands on all charts and counted in the daily report. Windows pauses desktop apps then, so nothing is measured.
 - **Global hotkeys** – Ctrl+Alt+M dashboard, Ctrl+Alt+W widget, Ctrl+Alt+C click-through, Ctrl+Alt+K keep awake (configurable).
 
 ## Build
@@ -119,6 +121,7 @@ handy for testing; `SYSMON_DIAG=1` logs memory diagnostics.
 | `src/Updater.cs` | GitHub release check and self-update |
 | `src/Installer.cs` | per-user install / uninstall, Settings > Apps entry |
 | `src/Health.cs`, `src/HealthWindow.cs` | health checks, cleanups, battery report, Health page |
+| `src/PowerLog.cs` | standby / sleep periods from the System event log |
 | `src/ProcActions.cs` | process actions (file location, end, search) |
 | `legacy/SysMon.ps1` | first PowerShell prototype |
 

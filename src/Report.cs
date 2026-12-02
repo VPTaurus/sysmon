@@ -25,6 +25,7 @@ namespace SysMonApp
         public int BusiestHour = -1;
         public List<Anomaly> Anomalies = new List<Anomaly>();
         public List<ProcInfo> TopCpu = new List<ProcInfo>(), TopMem = new List<ProcInfo>();
+        public List<PowerLog.Period> Standby = new List<PowerLog.Period>();
 
         static double Avg(IEnumerable<double> v) { var l = v.Where(x => !double.IsNaN(x)).ToList(); return l.Count > 0 ? l.Average() : double.NaN; }
         static double Max(IEnumerable<double> v) { var l = v.Where(x => !double.IsNaN(x)).ToList(); return l.Count > 0 ? l.Max() : double.NaN; }
@@ -54,6 +55,11 @@ namespace SysMonApp
             for (int h = 0; h < 24; h++) if (!double.IsNaN(rep.HourCpu[h]) && rep.HourCpu[h] > best) { best = rep.HourCpu[h]; rep.BusiestHour = h; }
 
             rep.Anomalies = LogStore.LoadAnomalies(from, to).OrderBy(a => a.T).ToList();
+            // standby / sleep within this day (clipped to the day)
+            rep.Standby = PowerLog.Load(from, to).Select(p => new PowerLog.Period
+            {
+                Start = p.Start < from ? from : p.Start, End = p.End > to ? to : p.End, Kind = p.Kind
+            }).ToList();
 
             // processes: average CPU over the logged minutes (absent = 0), peak memory
             var minutes = new HashSet<string>();
@@ -238,7 +244,12 @@ namespace SysMonApp
                 body.Children.Add(new TextBlock { Text = "No statistics were logged on this day (SysMon wasn't running, or logging was off).", Foreground = T.Faint, TextWrapping = TextWrapping.Wrap });
                 return;
             }
-            body.Children.Add(new TextBlock { Text = "Monitored for " + r.HoursLogged.ToString("0.0") + " h" + (r.BusiestHour >= 0 ? "  ·  busiest hour " + r.BusiestHour.ToString("00") + ":00" : ""), Foreground = T.Faint });
+            body.Children.Add(new TextBlock
+            {
+                Text = "Monitored for " + r.HoursLogged.ToString("0.0") + " h" + (r.BusiestHour >= 0 ? "  ·  busiest hour " + r.BusiestHour.ToString("00") + ":00" : "") +
+                       (r.Standby.Count > 0 ? "  ·  " + PowerLog.Describe(r.Standby) + " (not monitored then)" : ""),
+                Foreground = T.Faint, TextWrapping = TextWrapping.Wrap
+            });
 
             var cards = new UniformGrid { Columns = 4, Margin = new Thickness(0, 12, -8, 0) };
             cards.Children.Add(Card("CPU", Fmt.Pct(r.CpuAvg), "average  ·  peak " + Fmt.Pct(r.CpuPeak), T.Cpu));

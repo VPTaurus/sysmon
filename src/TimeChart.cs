@@ -22,6 +22,7 @@ namespace SysMonApp
         public Func<double, string> Format = v => v.ToString("0");
         public DateTime From, To;
         public List<Anomaly> Marks = new List<Anomaly>();
+        public List<PowerLog.Period> Bands = new List<PowerLog.Period>();   // standby / sleep, drawn as grey bands
         public double[] LossT = new double[0];
         public Theme Th;
         public Anomaly Selected;                 // highlighted (zoomed-to) anomaly
@@ -104,6 +105,20 @@ namespace SysMonApp
                 double x = X(t) - ft.Width / 2;
                 x = Math.Max(L - 4, Math.Min(L + pw - ft.Width, x));
                 dc.DrawText(ft, new Point(x, TP + ph + 3));
+            }
+
+            // standby / sleep periods (behind everything else)
+            var bandFill = Theme.Fill(Th.Faint, 0x26);
+            foreach (var b in Bands)
+            {
+                double x1 = Math.Max(L, X(Sec(b.Start))), x2 = Math.Min(L + pw, X(Sec(b.End)));
+                if (x2 - x1 < 0.5) continue;
+                dc.DrawRectangle(bandFill, null, new Rect(x1, TP, x2 - x1, ph));
+                if (x2 - x1 > 46)
+                {
+                    var lt = Ft(b.Kind, 9.5, Th.Faint);
+                    dc.DrawText(lt, new Point(x1 + (x2 - x1 - lt.Width) / 2, TP + ph - lt.Height - 2));
+                }
             }
 
             // anomaly markers (behind data)
@@ -201,6 +216,10 @@ namespace SysMonApp
                 foreach (var a in Marks)
                     if (Math.Abs(X(Sec(a.T)) - hover.X) <= 6)
                         lines.Add("⚠ " + (a.Message.Length > 90 ? a.Message.Substring(0, 90) + "..." : a.Message));
+                foreach (var b in Bands)
+                    if (th >= Sec(b.Start) && th <= Sec(b.End))
+                        lines.Add("PC in " + b.Kind + " " + b.Start.ToString("HH:mm") + " - " + b.End.ToString("HH:mm") + " (" + Fmt.Duration(b.Minutes * 60 + 59) +
+                                  "): Windows pauses apps, so nothing is measured");
                 var ft = Ft(head + "\n" + string.Join("\n", lines), 11, Th.Fg);
                 ft.MaxTextWidth = Math.Max(120, Math.Min(380, pw - 10));
                 double bx = hx + 10, by = TP + 4;

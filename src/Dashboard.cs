@@ -546,6 +546,24 @@ namespace SysMonApp
             t = lt.ToArray(); cpu = lc.ToArray(); mem = lm.ToArray();
         }
 
+        // ---------------------------------------------------------------- standby / sleep bands
+        List<PowerLog.Period> standby = new List<PowerLog.Period>();
+        DateTime standbyLoadedAt = DateTime.MinValue, lastSampleAt = DateTime.Now;
+        int standbyLoadId;
+
+        void LoadStandby()
+        {
+            int id = ++standbyLoadId;
+            standbyLoadedAt = DateTime.Now;
+            var to = DateTime.Now; var from = to - Span(S.DashRange) - TimeSpan.FromHours(1);
+            Task.Factory.StartNew(() => PowerLog.Load(from, to)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (id != standbyLoadId || t.Exception != null) return;
+                standby = t.Result;
+                Redraw();
+            })));
+        }
+
         void RenderProc(DateTime from, DateTime to)
         {
             if (procView == null || pCpu == null) return;
@@ -562,6 +580,7 @@ namespace SysMonApp
             var marks = anoms.Where(a => a.Message.IndexOf(procView, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
             foreach (var c in new[] { pCpu, pMem })
             {
+                c.Bands = standby;
                 c.From = from; c.To = to; c.GapSec = gap; c.YTicks = 6; c.Marks = marks; c.Selected = focus;
                 c.Series.Clear();
             }
@@ -704,6 +723,7 @@ namespace SysMonApp
             focus = null; focusProcs = null;
             var to = DateTime.Now; var from = to - Span(S.DashRange);
             LoadCompare();
+            LoadStandby();
             if (Live)
             {
                 recs = Program.Live.Where(r => r.T >= from).ToList();
@@ -744,6 +764,9 @@ namespace SysMonApp
         {
             UpdateCurrent(s);
             if (Comparing && (DateTime.Now - compLoadedAt).TotalMinutes > 5) LoadCompare();   // follow the moving window
+            // a long pause between samples means the PC was in standby: fetch the new period from the event log
+            if ((s.Time - lastSampleAt).TotalSeconds > 30 || (DateTime.Now - standbyLoadedAt).TotalMinutes > 10) LoadStandby();
+            lastSampleAt = s.Time;
             if (Live)
             {
                 recs.Add(live);
@@ -891,7 +914,8 @@ namespace SysMonApp
                 gap = Live ? 5 : S.LogIntervalSec * 3.5;
             }
             UpdateFocusBar(from, to);
-            foreach (var c in new[] { cCpu, cRam, cGpu, cDisk, cNet, cPing }) c.Selected = focus;
+            foreach (var c in new[] { cCpu, cRam, cGpu, cDisk, cNet, cPing }) { c.Selected = focus; c.Bands = standby; }
+            var standbyInView = standby.Where(p => p.End > from && p.Start < to).ToList();
             var coff = CompOffset;
             compView = Comparing ? compRecs.Where(r => r.T >= from - coff && r.T <= to - coff).ToList() : new List<Rec>();
 
@@ -945,6 +969,7 @@ namespace SysMonApp
             UpdateCurrent(Program.LastSnap);
             ShowProcs();
             status.Text = (Live ? "Live view (1-second samples)" : recs.Count.ToString("N0") + " samples (" + loadInfo + ")") +
+                          (standbyInView.Count > 0 ? Fmt.Dot + PowerLog.Describe(standbyInView) + " (grey bands)" : "") +
                           (Comparing ? Fmt.Dot + (compView.Count > 0 ? "comparing with " + CompLabel + " (" + compView.Count.ToString("N0") + " samples)"
                                                                         : "no logged data for " + CompLabel) : "") +
                           Fmt.Dot + (S.Logging ? "Logging on, " + Fmt.Size(LogStore.SizeBytes()) + " in " + LogStore.Dir : "Logging is off - history only covers this session") +

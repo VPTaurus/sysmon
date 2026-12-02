@@ -54,3 +54,5 @@ A small row / grid of quick-action buttons in the widget (collapsible, user pick
 - Widget hides while the dashboard is open (back on close / minimise / Esc / "Widget" button)
 - New readings: CPU clock, disk latency, per-app disk I/O, memory commit, battery health; disk-latency anomaly rule (self-test 17/17)
 - Health & cleanup page: score + 11 checks with explanations and actions; confirmed temp cleanup / Recycle Bin
+- Standby markers: Modern Standby / sleep periods as grey bands on charts, in status line and daily report
+  (option "keep monitoring while plugged in" deliberately not added)
