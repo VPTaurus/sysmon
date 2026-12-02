@@ -30,8 +30,11 @@ statistics logging and anomaly detection. Single small `.exe`, no admin rights, 
   presence nudge (1 px mouse move after N idle minutes inside a daily time window).
 - **Clock** – optional time / seconds / date in the widget, Mini layout and dashboard.
 - **Start view** – start with the widget, taskbar readout, dashboard, tray icon only, or the same as last time.
-- **Daily report** – morning notification about yesterday (CPU / memory / GPU, traffic, disk, ping, anomalies,
-  top processes) and a report window with CPU-by-hour and day navigation (tray, dashboard, Settings).
+- **Day summary** – a dashboard tab (Live | Day summary) that tells one day's story: a plain-language verdict,
+  a 24-hour ribbon (CPU area, memory line, hatched standby, busiest hour, anomaly pins), a two-week strip to pick
+  the day (← → keys), a comparison with a usual day (median of the last 7 logged days), the apps that did the most
+  work and a timeline of anomalies and standby. Clicking an anomaly or app opens it in the Live view. A morning
+  notification about yesterday opens it too (tray, Settings, `--report`).
 - **Updates** – checks this repository's GitHub releases once a day (release builds) and updates in one click:
   downloads `SysMon.exe`, verifies it, swaps the file and restarts. Settings, logs and history are kept.
 - **Fast history** – finished days get a 5-minute summary file, so 7 / 30-day views load in well under a second.
@@ -42,6 +45,10 @@ statistics logging and anomaly detection. Single small `.exe`, no admin rights, 
   battery health; logged with the other statistics; "disk responding slowly" anomaly rule.
 - **Widget / dashboard switching** – the widget steps aside while the dashboard is open and comes back on close,
   minimise or Esc.
+- **Settings tab** – all settings live in the dashboard (Live | Day summary | Settings): a section list on the left,
+  switches, option pills and drop-downs in the dashboard's theme; changes apply and save immediately. The widget stays
+  visible on this tab so layout, opacity and section changes can be seen right away. Tray, widget and taskbar menus
+  open it too.
 - **Standby markers** – periods when the PC was in Modern Standby or sleep (read from Windows' event log) are drawn as
   grey bands on all charts and counted in the daily report. Windows pauses desktop apps then, so nothing is measured.
 - **Global hotkeys** – Ctrl+Alt+M dashboard, Ctrl+Alt+W widget, Ctrl+Alt+C click-through, Ctrl+Alt+K keep awake (configurable).
@@ -51,6 +58,7 @@ statistics logging and anomaly detection. Single small `.exe`, no admin rights, 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1            # -> dist\SysMon.exe
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Install   # also installs to %LOCALAPPDATA%\Programs\SysMon Widget + Start Menu
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -OutDir C:\Temp\sysmon   # build elsewhere while dist\SysMon.exe is running
 ```
 
 Uses `csc.exe` from `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319` (C# 5), so keep the code C# 5 compatible
@@ -85,7 +93,7 @@ threads out of the process: ~90 MB instead of ~300 MB); set `"GpuRendering": tru
 | `--dashboard` | open the dashboard on start |
 | `--selftest [file]` | run the anomaly self-test headless, write a report, exit code = failed scenarios |
 | `--show-selftest` | run the self-test at start and show its detections on the live dashboard (demo) |
-| `--report [yyyy-MM-dd]` | open the daily report (default: yesterday) |
+| `--report [yyyy-MM-dd]` | open the dashboard on the Day summary tab (default: yesterday) |
 | `--health` | open the Health & cleanup page |
 | `--update-now` | install the latest GitHub release over this exe if it is newer, then restart |
 | `--install [--quiet]` | install this exe for the current user (Start Menu, Settings > Apps); `--quiet` = don't start it |
@@ -115,9 +123,10 @@ handy for testing; `SYSMON_DIAG=1` logs memory diagnostics.
 | `src/Anomaly.cs`, `src/SelfTest.cs` | anomaly detector and its scenario self-test |
 | `src/Controls.cs` | sparkline, core bars, mini bar |
 | `src/Core.cs` | settings, themes, formatting, ring buffer |
-| `src/SettingsWindow.cs`, `src/Hotkeys.cs` | settings UI, global hotkeys |
+| `src/SettingsView.cs`, `src/Hotkeys.cs` | Settings tab of the dashboard, global hotkeys |
 | `src/Utilities.cs` | keep awake, presence nudge |
-| `src/Report.cs` | daily report and report window |
+| `src/Report.cs` | day report data (totals, 5-minute series, usual-day baseline) |
+| `src/DaySummary.cs` | Day summary tab: day ribbon, day strip, comparison, apps, events |
 | `src/Updater.cs` | GitHub release check and self-update |
 | `src/Installer.cs` | per-user install / uninstall, Settings > Apps entry |
 | `src/Health.cs`, `src/HealthWindow.cs` | health checks, cleanups, battery report, Health page |

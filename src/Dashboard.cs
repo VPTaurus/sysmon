@@ -66,9 +66,22 @@ namespace SysMonApp
             UseLayoutRounding = true;
             try { Icon = Imaging.CreateBitmapSourceFromHIcon(Program.Tray.Icon.Handle, Int32Rect.Empty, null); } catch { }
             SourceInitialized += (s, e) => DarkTitle();
+            // keys (Esc, F11, ← →) only arrive when something inside the window has keyboard focus
+            Activated += (s, e) => { if (!IsKeyboardFocusWithin) Keyboard.Focus(this); };
             PreviewKeyDown += (s, e) =>
             {
-                if (e.Key == Key.F11) { ToggleFullscreen(); e.Handled = true; }
+                if (OnSettings)
+                {
+                    // keys belong to the settings fields (hotkey boxes need F11, arrows...); Esc leaves unless typing
+                    var fe = Keyboard.FocusedElement;
+                    bool busy = fe is TextBox || fe is ComboBox || fe is ComboBoxItem;   // typing, or closing a drop-down
+                    if (e.Key == Key.Escape && !busy) { ShowLive(); e.Handled = true; }
+                    return;
+                }
+                if (summaryOn && e.Key == Key.Left) { summary.Step(-1); e.Handled = true; }
+                else if (summaryOn && e.Key == Key.Right) { summary.Step(1); e.Handled = true; }
+                else if (summaryOn && e.Key == Key.Escape) { ShowLive(); e.Handled = true; }
+                else if (e.Key == Key.F11) { ToggleFullscreen(); e.Handled = true; }
                 else if (e.Key == Key.Escape && procView != null) { CloseProcess(); e.Handled = true; }
                 else if (e.Key == Key.Escape && expanded >= 0) { ToggleExpand(expanded); e.Handled = true; }
                 else if (e.Key == Key.Escape && focus != null) { Unfocus(); e.Handled = true; }
@@ -145,16 +158,17 @@ namespace SysMonApp
             titleSp.Children.Add(subtitle);
             DockPanel.SetDock(titleSp, Dock.Left);
             hdr.Children.Add(titleSp);
+            viewTabs = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(28, 0, 24, 0) };
+            DockPanel.SetDock(viewTabs, Dock.Left);
+            hdr.Children.Add(viewTabs);
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var toWidget = Pill("↘  Widget", false, Program.SwitchToWidget);
             toWidget.ToolTip = "Close the dashboard and go back to the floating widget (Esc)";
             actions.Children.Add(toWidget);
             actions.Children.Add(Pill("Health", false, HealthWindow.ShowWindow));
-            actions.Children.Add(Pill("Daily report", false, () => ReportWindow.ShowDay(DateTime.Today.AddDays(-1))));
             actions.Children.Add(Pill("Export CSV", false, Export));
             actions.Children.Add(Pill("Logs folder", false, () => { Directory.CreateDirectory(LogStore.Dir); Process.Start("explorer.exe", "\"" + LogStore.Dir + "\""); }));
-            actions.Children.Add(Pill("Settings", false, Program.ShowSettings));
             var fs = Pill(fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen (F11)", false, ToggleFullscreen);
             fsLabel = (TextBlock)fs.Child;
             actions.Children.Add(fs);
@@ -256,9 +270,105 @@ namespace SysMonApp
             Grid.SetRow(statusRow, 4);
             root.Children.Add(statusRow);
 
+            // day summary tab: covers cards, zoom bar and charts while it is selected
+            summary = new DaySummaryView(T, OpenAnomalyLive, OpenProcessLive);
+            Grid.SetRow(summary, 1); Grid.SetRowSpan(summary, 3); System.Windows.Controls.Panel.SetZIndex(summary, 10);
+            root.Children.Add(summary);
+
+            // settings tab, same place
+            settings = new SettingsView(T, SettingsView.LastSection);
+            Grid.SetRow(settings, 1); Grid.SetRowSpan(settings, 3); System.Windows.Controls.Panel.SetZIndex(settings, 11);
+            root.Children.Add(settings);
+
             Content = root;
+            ApplyView();
+            if (summaryOn) summary.Show(sumDay);
             UpdateSubtitle();
             RefreshHeader();
+        }
+
+        // ---------------------------------------------------------------- live / day summary / settings tabs
+        string tab = "live";
+        bool summaryOn { get { return tab == "summary"; } }
+        public bool OnSettings { get { return tab == "settings"; } }
+        DateTime sumDay = DateTime.Today.AddDays(-1);
+        DaySummaryView summary;
+        SettingsView settings;
+        StackPanel viewTabs;
+        Anomaly pendingFocus;          // anomaly to zoom to once the range switched by the summary has loaded
+
+        void ApplyView()
+        {
+            viewTabs.Children.Clear();
+            var live = Pill("Live", tab == "live", ShowLive);
+            live.ToolTip = "Charts, processes and anomalies for the chosen range";
+            var day = Pill("Day summary", summaryOn, () => ShowSummary(summaryOn ? summary.Day : sumDay));
+            day.ToolTip = "One day at a glance: hour by hour, compared with a usual day, apps and events (← → to change day)";
+            var set = Pill("Settings", OnSettings, () => ShowSettings(-1));
+            set.ToolTip = "All SysMon settings; changes apply immediately (Esc goes back to Live)";
+            viewTabs.Children.Add(live); viewTabs.Children.Add(day); viewTabs.Children.Add(set);
+            summary.Visibility = summaryOn ? Visibility.Visible : Visibility.Collapsed;
+            settings.Visibility = OnSettings ? Visibility.Visible : Visibility.Collapsed;
+            rangeBar.Visibility = tab == "live" ? Visibility.Visible : Visibility.Collapsed;
+            Program.DashboardViewChanged();   // the widget stays visible on the Settings tab
+        }
+
+        void SetView(string v)
+        {
+            if (summaryOn && v != "summary") sumDay = summary.Day;
+            tab = v;
+            ApplyView();
+        }
+
+        public void ShowSummary(DateTime day)
+        {
+            bool reload = !summaryOn || summary.Day != day.Date || day.Date == DateTime.Today;
+            SetView("summary"); sumDay = day.Date;
+            if (reload) summary.Show(day);
+            Keyboard.Focus(this);
+        }
+
+        // section < 0: the one shown last
+        public void ShowSettings(int section)
+        {
+            SetView("settings");
+            if (section >= 0) settings.Show(section);
+            else settings.Sync();
+        }
+
+        public void SyncSettings() { if (settings != null) settings.Sync(); }
+
+        void ShowLive()
+        {
+            if (tab == "live") return;
+            SetView("live");
+        }
+
+        static string RangeCovering(DateTime t)
+        {
+            var age = DateTime.Now - t;
+            return age.TotalMinutes < 55 ? "1 hour" : age.TotalHours < 5.5 ? "6 hours" : age.TotalHours < 23.5 ? "24 hours" : age.TotalDays < 6.9 ? "7 days" : "30 days";
+        }
+
+        void OpenAnomalyLive(Anomaly a)
+        {
+            ShowLive();
+            pendingFocus = a;
+            SetRange(RangeCovering(a.T));
+        }
+
+        void OpenProcessLive(string name, DateTime day)
+        {
+            ShowLive();
+            SetRange(day == DateTime.Today ? "24 hours" : RangeCovering(day));
+            ShowProcess(name);
+        }
+
+        void ApplyPendingFocus()
+        {
+            if (pendingFocus == null) return;
+            var p = pendingFocus; pendingFocus = null;
+            FocusOn(p);
         }
 
         public void SetRange(string r)
@@ -272,11 +382,11 @@ namespace SysMonApp
         void BuildRangeBar()
         {
             rangeBar.Children.Clear();
-            foreach (var r in Ranges)
-            {
-                string r2 = r;
-                rangeBar.Children.Add(Pill(r == "15 min" ? "Live 15 min" : r, S.DashRange == r, () => SetRange(r2)));
-            }
+            // time span: one drop-down instead of a pill per range (keeps the header uncluttered)
+            Border rng = null;
+            rng = Pill("Time span:  " + RangeLabel(S.DashRange) + "  ▾", true, () => OpenRangeMenu(rng));
+            rng.ToolTip = "How much history the charts, cards and anomaly list show";
+            rangeBar.Children.Add(rng);
             Border cmp = null;
             cmp = Pill(Comparing ? "vs " + CompLabel + "  ▾" : "Compare  ▾", Comparing, () => OpenCompareMenu(cmp));
             cmp.Margin = new Thickness(14, 0, 3, 0);
@@ -321,6 +431,29 @@ namespace SysMonApp
                     default: return "previous hour";
                 }
             }
+        }
+
+        static string RangeLabel(string r)
+        {
+            switch (r)
+            {
+                case "15 min": return "Live, last 15 min";
+                case "1 hour": return "Last hour";
+                default: return "Last " + r;
+            }
+        }
+
+        void OpenRangeMenu(Border target)
+        {
+            var cm = new ContextMenu { PlacementTarget = target, Placement = PlacementMode.Bottom };
+            foreach (var r in Ranges)
+            {
+                string r2 = r;
+                var mi = new MenuItem { Header = RangeLabel(r), IsCheckable = true, IsChecked = S.DashRange == r };
+                mi.Click += (s, e) => SetRange(r2);
+                cm.Items.Add(mi);
+            }
+            cm.IsOpen = true;
         }
 
         void OpenCompareMenu(Border target)
@@ -729,6 +862,7 @@ namespace SysMonApp
                 recs = Program.Live.Where(r => r.T >= from).ToList();
                 anoms = Program.Detector.Recent.Where(a => a.T >= from).ToList();
                 Redraw();
+                ApplyPendingFocus();
                 return;
             }
             status.Text = "Loading " + S.DashRange + " of history...";
@@ -756,6 +890,7 @@ namespace SysMonApp
                     if (id != loadId) return;
                     recs = r; anoms = a;
                     Redraw();
+                    ApplyPendingFocus();
                 }));
             });
         }

@@ -45,7 +45,6 @@ namespace SysMonApp
         static WF.ToolStripMenuItem trayClick, trayTaskbar;
         static string lastTheme;
         static DateTime lastDriveCheck = DateTime.MinValue, lastCleanupDay = DateTime.Today;
-        static SettingsWindow settingsWin;
         static volatile bool running = true;
         static readonly AutoResetEvent wakeSampler = new AutoResetEvent(false), wakePing = new AutoResetEvent(false), wakePublic = new AutoResetEvent(false);
         static Mutex mutex;
@@ -166,7 +165,7 @@ namespace SysMonApp
                 DateTime rd;
                 if (!(ri + 1 < args.Length && DateTime.TryParseExact(args[ri + 1], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out rd)))
                     rd = DateTime.Today.AddDays(-1);
-                ReportWindow.ShowDay(rd);
+                Program.ShowDaySummary(rd);
             }
             if (args.Any(a => a.Equals("--show-selftest", StringComparison.OrdinalIgnoreCase)))
             {
@@ -215,7 +214,7 @@ namespace SysMonApp
                     {
                         if (tk.Exception == null && tk.Result.HasData)
                             W.Dispatcher.BeginInvoke(new Action(() =>
-                                Notify(12000, "Yesterday on your PC", tk.Result.OneLine(), WF.ToolTipIcon.Info, () => ReportWindow.ShowDay(y))));
+                                Notify(12000, "Yesterday on your PC", tk.Result.OneLine(), WF.ToolTipIcon.Info, () => Program.ShowDaySummary(y))));
                     });
                 }
                 if (DateTime.Today != lastCleanupDay)
@@ -446,6 +445,9 @@ namespace SysMonApp
             if (first != null) Notify(6000, "Anomaly detected (test)", first.Message, WF.ToolTipIcon.Warning, ShowDashboard);
         }
 
+        // dashboard opened on its "Day summary" tab
+        public static void ShowDaySummary(DateTime day) { ShowDashboard(); Dash.ShowSummary(day); }
+
         public static void ShowDashboard()
         {
             if (Dash == null)
@@ -470,7 +472,16 @@ namespace SysMonApp
 
         static void HideWidgetForDashboard()
         {
+            if (Dash != null && Dash.OnSettings) return;   // settings tab: keep the widget in view to see changes
             if (S.HideWidgetWithDashboard && W.IsVisible) { W.Hide(); widgetHiddenByDash = true; }
+        }
+
+        // dashboard switched tabs: show the widget on Settings, hide it again elsewhere
+        public static void DashboardViewChanged()
+        {
+            if (Dash == null) return;
+            if (Dash.OnSettings) RestoreWidget();
+            else if (Dash.WindowState != WindowState.Minimized) HideWidgetForDashboard();
         }
 
         static void RestoreWidget()
@@ -506,20 +517,16 @@ namespace SysMonApp
             try { Hotkeys.Apply(S); } catch (Exception ex) { Store.Log("hotkeys: " + ex.Message); }
             Utilities.ApplyState();   // picks up "keep screen on" changes
             wakeSampler.Set(); wakePing.Set();
-            if (settingsWin != null) settingsWin.Sync();
+            if (Dash != null) Dash.SyncSettings();
         }
 
         public static void RefreshPublicIp() { wakePublic.Set(); }
 
         public static void ShowSettings()
         {
-            if (settingsWin == null)
-            {
-                settingsWin = new SettingsWindow();
-                settingsWin.Closed += (s, e) => settingsWin = null;
-                settingsWin.Show();
-            }
-            settingsWin.Activate();
+            // settings live in the dashboard's Settings tab
+            ShowDashboard();
+            Dash.ShowSettings(-1);
         }
 
         public static bool IsStartup()
@@ -574,7 +581,7 @@ namespace SysMonApp
             trayTaskbar = new WF.ToolStripMenuItem("Show on taskbar") { Checked = S.TaskbarReadout, CheckOnClick = true };
             trayTaskbar.Click += (s, e) => { S.TaskbarReadout = trayTaskbar.Checked; Apply(); };
             menu.Items.Add(trayTaskbar);
-            menu.Items.Add("Daily report...", null, (s, e) => ReportWindow.ShowDay(DateTime.Today.AddDays(-1)));
+            menu.Items.Add("Day summary", null, (s, e) => Program.ShowDaySummary(DateTime.Today.AddDays(-1)));
             menu.Items.Add("Health && cleanup...", null, (s, e) => HealthWindow.ShowWindow());
             menu.Items.Add("Settings...", null, (s, e) => ShowSettings());
             var upd = new WF.ToolStripMenuItem("Check for updates", null, (s, e) => OfferUpdate());

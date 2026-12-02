@@ -2,13 +2,14 @@
   Builds dist\SysMon.exe with the .NET Framework 4.x compiler that ships with Windows (no SDK needed).
   -Install  also copies it to %LOCALAPPDATA%\Programs\SysMon Widget and adds a Start Menu shortcut.
   -Version  release version, e.g. 1.2.0 (CI passes the tag). Without it: <last tag>-dev+<commit>.
+  -OutDir   folder for SysMon.exe instead of dist (handy while the dist copy is running).
 #>
-param([switch]$Install, [string]$Version = '')
+param([switch]$Install, [string]$Version = '', [string]$OutDir = '')
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $fw   = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $wpf  = "$fw\WPF"
-$dist = Join-Path $root 'dist'
+$dist = if ($OutDir) { $OutDir } else { Join-Path $root 'dist' }   # -OutDir: build elsewhere (e.g. while dist\SysMon.exe is running)
 $obj  = Join-Path $root 'obj'
 New-Item -ItemType Directory -Force $dist, $obj | Out-Null
 

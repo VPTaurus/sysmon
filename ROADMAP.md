@@ -56,3 +56,7 @@ A small row / grid of quick-action buttons in the widget (collapsible, user pick
 - Health & cleanup page: score + 11 checks with explanations and actions; confirmed temp cleanup / Recycle Bin
 - Standby markers: Modern Standby / sleep periods as grey bands on charts, in status line and daily report
   (option "keep monitoring while plugged in" deliberately not added)
+- Day summary tab replaces the separate daily report window: verdict sentence, 24-hour day ribbon, two-week day strip,
+  comparison with a usual day, top apps, anomaly + standby timeline; click-through to the Live view
+- Settings tab replaces the settings window: section list, themed switches / pills / drop-downs, widget kept visible
+  while it's open; build.ps1 `-OutDir` to build while the dist copy is running
