@@ -158,6 +158,8 @@ namespace SysMonApp
             if (S.WidgetVisible) W.Show();
             if (S.TaskbarReadout) { Readout = new TaskbarReadout(); Readout.Show(); }
             if (openDash) ShowDashboard();
+            if (args.Any(a => a.Equals("--health", StringComparison.OrdinalIgnoreCase))) HealthWindow.ShowWindow();
+            Health.RefreshBatteryAsync();
             int ri = Array.FindIndex(args, a => a.Equals("--report", StringComparison.OrdinalIgnoreCase));
             if (ri >= 0)
             {
@@ -196,6 +198,7 @@ namespace SysMonApp
                         me.PrivateMemorySize64 / 1048576.0, me.Threads.Count, me.HandleCount));
                 }
                 if (DateTime.Now.Second < 10) Store.Save("usage.json", Usage);
+                Health.RefreshBatteryAsync();   // battery wear, re-read every 12 h
                 // once a day: update check (release builds only) and the morning report about yesterday
                 string today = DateTime.Today.ToString("yyyy-MM-dd");
                 if (S.UpdateCheck && !Updater.IsDevBuild && S.LastUpdateCheck != today && (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds > 60)
@@ -448,11 +451,40 @@ namespace SysMonApp
             if (Dash == null)
             {
                 Dash = new Dashboard();
-                Dash.Closed += (s, e) => Dash = null;
+                Dash.Closed += (s, e) => { Dash = null; RestoreWidget(); };
+                // minimized dashboard -> the widget takes over again; restored -> the widget steps aside
+                Dash.StateChanged += (s, e) =>
+                {
+                    if (Dash == null) return;
+                    if (Dash.WindowState == WindowState.Minimized) RestoreWidget(); else HideWidgetForDashboard();
+                };
                 Dash.Show();
             }
             if (Dash.WindowState == WindowState.Minimized) Dash.WindowState = WindowState.Maximized;
+            HideWidgetForDashboard();
             Dash.Activate();
+        }
+
+        // dashboard <-> widget: the widget is only hidden temporarily (S.WidgetVisible keeps the user's choice)
+        static bool widgetHiddenByDash;
+
+        static void HideWidgetForDashboard()
+        {
+            if (S.HideWidgetWithDashboard && W.IsVisible) { W.Hide(); widgetHiddenByDash = true; }
+        }
+
+        static void RestoreWidget()
+        {
+            if (!widgetHiddenByDash) return;
+            widgetHiddenByDash = false;
+            if (S.WidgetVisible) { W.Show(); W.Topmost = true; }
+        }
+
+        // dashboard's "Widget" button / Esc: close the dashboard and bring the widget back
+        public static void SwitchToWidget()
+        {
+            if (Dash != null) Dash.Close();
+            if (!W.IsVisible) { S.WidgetVisible = true; W.Show(); W.Topmost = true; SaveSettings(); }
         }
 
         // ---------------------------------------------------------------- settings
@@ -462,7 +494,7 @@ namespace SysMonApp
         {
             SaveSettings();
             W.ApplySettings();
-            if (S.WidgetVisible && !W.IsVisible) { W.Show(); W.Topmost = true; }
+            if (S.WidgetVisible && !W.IsVisible && !widgetHiddenByDash) { W.Show(); W.Topmost = true; }
             else if (!S.WidgetVisible && W.IsVisible) W.Hide();
             if (S.TaskbarReadout && Readout == null) { Readout = new TaskbarReadout(); Readout.Show(); }
             else if (!S.TaskbarReadout && Readout != null) { Readout.Close(); Readout = null; }
@@ -543,6 +575,7 @@ namespace SysMonApp
             trayTaskbar.Click += (s, e) => { S.TaskbarReadout = trayTaskbar.Checked; Apply(); };
             menu.Items.Add(trayTaskbar);
             menu.Items.Add("Daily report...", null, (s, e) => ReportWindow.ShowDay(DateTime.Today.AddDays(-1)));
+            menu.Items.Add("Health && cleanup...", null, (s, e) => HealthWindow.ShowWindow());
             menu.Items.Add("Settings...", null, (s, e) => ShowSettings());
             var upd = new WF.ToolStripMenuItem("Check for updates", null, (s, e) => OfferUpdate());
             menu.Items.Add(upd);
@@ -586,8 +619,11 @@ namespace SysMonApp
             Tray.BalloonTipClicked += (s, e) => { var a = balloonAction; balloonAction = null; if (a != null) a(); };            Tray.MouseClick += (s, e) => { if (e.Button == WF.MouseButtons.Left) ToggleVisible(); };
         }
 
+        public static void ToggleWidget() { ToggleVisible(); }
+
         static void ToggleVisible()
         {
+            if (widgetHiddenByDash) { widgetHiddenByDash = false; S.WidgetVisible = true; W.Show(); W.Topmost = true; SaveSettings(); return; }
             S.WidgetVisible = !W.IsVisible;
             Apply();
         }

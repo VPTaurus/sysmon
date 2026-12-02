@@ -75,6 +75,8 @@ namespace SysMonApp
 
             Gap(p);
             Check(p, "Show floating widget", S.WidgetVisible, b => S.WidgetVisible = b);
+            Check(p, "Hide the widget while the dashboard is open", S.HideWidgetWithDashboard, b => S.HideWidgetWithDashboard = b);
+            Hint(p, "Double-click the widget to open the dashboard; close, minimise or press Esc in the dashboard to get the widget back.");
             Check(p, "Show compact readout on the taskbar", S.TaskbarReadout, b => S.TaskbarReadout = b);
             Check(p, "Show clock in the widget and dashboard", S.ShowClock, b => S.ShowClock = b);
             Check(p, "    with seconds", S.ClockSeconds, b => S.ClockSeconds = b);
@@ -209,7 +211,7 @@ namespace SysMonApp
             var test = new Button { Content = "Run anomaly self-test", Padding = new Thickness(10, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
             test.Click += (s, e) => Program.ShowSelfTest();
             p.Children.Add(test);
-            Hint(p, "Replays 16 simulated problems (spikes, leaks, packet loss, disk and battery drain...) through the detector and shows which ones it catches.");
+            Hint(p, "Replays 17 simulated problems (spikes, leaks, packet loss, disk and battery drain...) through the detector and shows which ones it catches.");
             return p;
         }
 

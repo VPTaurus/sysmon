@@ -26,7 +26,7 @@ namespace SysMonApp
         // UI references (rebuilt on every settings change)
         TextBlock tUptime, tCpu, tRam, tGpu, tDisk, tDown, tUp, tIf, tPingLbl, tPing, tWifi, tIps, tToday, tMonth, tSession, tBat;
         TextBlock mCpu, mRam, mGpu, mDown, mUp, mPing, mBat;
-        TextBlock tClock, tDate, mClock;
+        TextBlock tClock, tDate, mClock, tCpuLbl;
         readonly List<Spark> sparks = new List<Spark>();
         Spark sPing;
         CoreBars cores;
@@ -199,7 +199,7 @@ namespace SysMonApp
             sparks.Clear(); sPing = null; cores = null; batBar = null; diskRows = driveRows = null; pcName = null;
             tUptime = tCpu = tRam = tGpu = tDisk = tDown = tUp = tIf = tPingLbl = tPing = tWifi = tIps = tToday = tMonth = tSession = tBat = null;
             mCpu = mRam = mGpu = mDown = mUp = mPing = mBat = null;
-            tClock = tDate = mClock = null;
+            tClock = tDate = mClock = tCpuLbl = null;
 
             bool mini = S.Mode == "Mini";
             var root = new Border
@@ -246,7 +246,7 @@ namespace SysMonApp
             if (S.ShowCpu)
             {
                 var sec = Section(p);
-                tCpu = Row(sec, "CPU", T.Cpu);
+                tCpu = Row(sec, "CPU", T.Cpu, out tCpuLbl);
                 if (!compact) AddSpark(sec, 26, 100, 1, pct, false, new Series(hCpu, T.Cpu, null));
                 if (S.ShowCores)
                 {
@@ -529,12 +529,18 @@ namespace SysMonApp
 
             var cpuB = T.Level(s.Cpu, T.Cpu, 70, 90);
             Set(tCpu, Fmt.Pct(s.Cpu)); if (tCpu != null) tCpu.Foreground = cpuB;
+            Set(tCpuLbl, double.IsNaN(s.CpuGHz) ? "CPU" : "CPU  " + s.CpuGHz.ToString("0.00") + " GHz");
+            if (tCpuLbl != null) tCpuLbl.ToolTip = "Current effective clock speed: above the base clock = turbo, far below it = power saving or throttling";
             Set(mCpu, Fmt.Pct(s.Cpu)); if (mCpu != null) mCpu.Foreground = cpuB;
             if (cores != null) { cores.Values = s.Cores; cores.InvalidateVisual(); }
 
             var ramB = T.Level(s.MemLoad, T.Ram, 80, 90);
             Set(tRam, string.Format("{0:0.0} / {1:0.0} GB   {2}", s.MemUsedGB, s.MemTotalGB, Fmt.Pct(s.MemLoad)));
-            if (tRam != null) tRam.Foreground = ramB;
+            if (tRam != null)
+            {
+                tRam.Foreground = ramB;
+                tRam.ToolTip = string.Format("Committed memory (RAM + page file in use): {0:0.0} of {1:0.0} GB", s.CommitGB, s.CommitLimitGB);
+            }
             Set(mRam, Fmt.Pct(s.MemLoad)); if (mRam != null) mRam.Foreground = ramB;
 
             if (s.HasGpu)
@@ -555,10 +561,14 @@ namespace SysMonApp
                 {
                     var d = s.Disks[i];
                     var g = (Grid)diskRows.Children[i];
-                    ((TextBlock)g.Children[0]).Text = "Disk " + d.Name;
+                    // "0 C: D:" -> "C: D:" (the disk number only when it has no drive letter)
+                    string letters = System.Text.RegularExpressions.Regex.Replace(d.Name, @"^\d+\s*", "");
+                    ((TextBlock)g.Children[0]).Text = letters != "" ? letters : "Disk " + d.Name;
                     var v = (TextBlock)g.Children[1];
-                    v.Text = "R " + Fmt.Rate(d.Read, false) + "  W " + Fmt.Rate(d.Write, false) + Fmt.Dot + Fmt.Pct(d.Active) + " busy";
-                    v.Foreground = T.Level(d.Active, T.Faint, 60, 90);
+                    v.Text = "R " + Fmt.Rate(d.Read, false) + "  W " + Fmt.Rate(d.Write, false) + Fmt.Dot + Fmt.Pct(d.Active) +
+                             (double.IsNaN(d.LatencyMs) ? "" : Fmt.Dot + d.LatencyMs.ToString(d.LatencyMs < 10 ? "0.0" : "0") + " ms");
+                    v.Foreground = !double.IsNaN(d.LatencyMs) && d.LatencyMs >= 50 ? T.Bad : T.Level(d.Active, T.Faint, 60, 90);
+                    v.ToolTip = "R/W = read / write speed, busy = share of time the disk was working, ms = average time per operation (under 10 ms is good)";
                 }
             }
 

@@ -35,6 +35,13 @@ statistics logging and anomaly detection. Single small `.exe`, no admin rights, 
 - **Updates** – checks this repository's GitHub releases once a day (release builds) and updates in one click:
   downloads `SysMon.exe`, verifies it, swaps the file and restarts. Settings, logs and history are kept.
 - **Fast history** – finished days get a 5-minute summary file, so 7 / 30-day views load in well under a second.
+- **Health & cleanup** – health score with 11 checks (disk space, cleanable files, memory pressure, stability /
+  crashes, restart & updates, disk health + latency, startup apps, background load, battery wear, power mode,
+  anomalies), each with an explanation and actions; temp-file cleanup and Recycle Bin emptying only after confirmation.
+- **Extra readings** – effective CPU clock (turbo / throttling), disk latency, per-app disk I/O, memory commit,
+  battery health; logged with the other statistics; "disk responding slowly" anomaly rule.
+- **Widget / dashboard switching** – the widget steps aside while the dashboard is open and comes back on close,
+  minimise or Esc.
 - **Global hotkeys** – Ctrl+Alt+M dashboard, Ctrl+Alt+W widget, Ctrl+Alt+C click-through, Ctrl+Alt+K keep awake (configurable).
 
 ## Build
@@ -77,6 +84,7 @@ threads out of the process: ~90 MB instead of ~300 MB); set `"GpuRendering": tru
 | `--selftest [file]` | run the anomaly self-test headless, write a report, exit code = failed scenarios |
 | `--show-selftest` | run the self-test at start and show its detections on the live dashboard (demo) |
 | `--report [yyyy-MM-dd]` | open the daily report (default: yesterday) |
+| `--health` | open the Health & cleanup page |
 | `--update-now` | install the latest GitHub release over this exe if it is newer, then restart |
 | `--install [--quiet]` | install this exe for the current user (Start Menu, Settings > Apps); `--quiet` = don't start it |
 | `--uninstall [--quiet]` | remove SysMon; asks whether to delete settings and logs (`--quiet` keeps them, no dialogs) |
@@ -110,6 +118,7 @@ handy for testing; `SYSMON_DIAG=1` logs memory diagnostics.
 | `src/Report.cs` | daily report and report window |
 | `src/Updater.cs` | GitHub release check and self-update |
 | `src/Installer.cs` | per-user install / uninstall, Settings > Apps entry |
+| `src/Health.cs`, `src/HealthWindow.cs` | health checks, cleanups, battery report, Health page |
 | `src/ProcActions.cs` | process actions (file location, end, search) |
 | `legacy/SysMon.ps1` | first PowerShell prototype |
 

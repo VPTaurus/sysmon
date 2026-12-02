@@ -76,7 +76,7 @@ $icoPath = Join-Path $root 'app.ico'
 # ---------- compile ----------
 $refs = @(
     "$wpf\PresentationFramework.dll", "$wpf\PresentationCore.dll", "$wpf\WindowsBase.dll", "$fw\System.Xaml.dll",
-    "$fw\System.dll", "$fw\System.Core.dll", "$fw\System.Drawing.dll", "$fw\System.Windows.Forms.dll", "$fw\System.Web.Extensions.dll"
+    "$fw\System.dll", "$fw\System.Core.dll", "$fw\System.Drawing.dll", "$fw\System.Windows.Forms.dll", "$fw\System.Web.Extensions.dll", "$fw\System.Management.dll"
 ) | ForEach-Object { "/r:`"$_`"" }
 $out = Join-Path $dist 'SysMon.exe'
 $srcs = @(Get-ChildItem (Join-Path $root 'src') -Filter *.cs | ForEach-Object { "`"$($_.FullName)`"" }) + "`"$(Join-Path $obj 'AssemblyInfo.g.cs')`""

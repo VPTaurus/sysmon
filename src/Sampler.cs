@@ -9,13 +9,16 @@ using System.Net.Sockets;
 
 namespace SysMonApp
 {
-    class DiskIo { public string Name; public double Read, Write, Active; }
-    class ProcInfo { public string Name; public double Value, Cpu, Mem; }
+    class DiskIo { public string Name; public double Read, Write, Active, LatencyMs = double.NaN; }
+    class ProcInfo { public string Name; public double Value, Cpu, Mem, Io; }   // Io = all I/O bytes/s (mostly disk)
     struct ProcPoint { public DateTime T; public double Cpu, Mem; }
 
     class Snapshot
     {
         public double Cpu;
+        public double CpuGHz = double.NaN;                  // current effective clock (turbo / throttling)
+        public double DiskLatencyMs = double.NaN;           // average time per disk operation
+        public double CommitGB, CommitLimitGB;              // memory commit charge incl. page file
         public double[] Cores = new double[0];
         public double MemUsedGB, MemTotalGB, MemLoad;
         public bool HasGpu; public double Gpu, GpuDedGB, GpuSharedGB, GpuTemp = double.NaN;
@@ -36,6 +39,7 @@ namespace SysMonApp
     {
         readonly PdhQuery qFast = new PdhQuery(), qProc = new PdhQuery();
         readonly IntPtr cCpu, cGpu, cGpuDed, cGpuShared, cDiskR, cDiskW, cDiskIdle, cProcCpu, cProcMem;
+        readonly IntPtr cCpuPerf, cCpuFreq, cDiskLat, cProcIo;
         readonly int nCpu = Environment.ProcessorCount;
         int tick;
         DateTime lastProc = DateTime.MinValue;
@@ -57,6 +61,11 @@ namespace SysMonApp
             cDiskIdle = qFast.Add(@"\PhysicalDisk(*)\% Idle Time");
             cProcCpu = qProc.Add(@"\Process(*)\% Processor Time");
             cProcMem = qProc.Add(@"\Process(*)\Working Set - Private");
+            // effective clock = nominal frequency x "% Processor Performance" (what Task Manager shows as Speed)
+            cCpuPerf = qFast.Add(@"\Processor Information(_Total)\% Processor Performance");
+            cCpuFreq = qFast.Add(@"\Processor Information(_Total)\Processor Frequency");
+            cDiskLat = qFast.Add(@"\PhysicalDisk(*)\Avg. Disk sec/Transfer");
+            cProcIo = qProc.Add(@"\Process(*)\IO Data Bytes/sec");
             qFast.Collect(); qProc.Collect();
             NetSample(); // prime
             nvidiaSmi = FindOnPath("nvidia-smi.exe");
@@ -105,7 +114,11 @@ namespace SysMonApp
                 s.MemTotalGB = m.ullTotalPhys / 1073741824.0;
                 s.MemUsedGB = (m.ullTotalPhys - m.ullAvailPhys) / 1073741824.0;
                 s.MemLoad = s.MemTotalGB > 0 ? s.MemUsedGB / s.MemTotalGB * 100 : 0;
+                s.CommitLimitGB = m.ullTotalPageFile / 1073741824.0;
+                s.CommitGB = (m.ullTotalPageFile - m.ullAvailPageFile) / 1073741824.0;
             }
+            var perf = qFast.Read(cCpuPerf); var freq = qFast.Read(cCpuFreq);
+            if (perf.Count > 0 && freq.Count > 0 && freq[0].Value > 0) s.CpuGHz = freq[0].Value * perf[0].Value / 100 / 1000;
 
             // ---- GPU: Task Manager style = busiest engine type ----
             var eng = qFast.Read(cGpu);
@@ -131,14 +144,16 @@ namespace SysMonApp
             var dr = qFast.Read(cDiskR).ToDictionary(k => k.Key, k => k.Value);
             var dw = qFast.Read(cDiskW).ToDictionary(k => k.Key, k => k.Value);
             var di = qFast.Read(cDiskIdle).ToDictionary(k => k.Key, k => k.Value);
+            var dl = qFast.Read(cDiskLat).ToDictionary(k => k.Key, k => k.Value * 1000);   // seconds -> ms
             foreach (var name in dr.Keys.OrderBy(k => k))
             {
-                double r = dr[name], w = 0, idle = 100;
+                double r = dr[name], w = 0, idle = 100, lat;
                 dw.TryGetValue(name, out w);
                 if (!di.TryGetValue(name, out idle)) idle = 100;
+                if (!dl.TryGetValue(name, out lat)) lat = double.NaN;
                 double act = Clamp(100 - idle);
-                if (name == "_Total") { s.DiskRead = r; s.DiskWrite = w; continue; }
-                s.Disks.Add(new DiskIo { Name = name, Read = r, Write = w, Active = act });
+                if (name == "_Total") { s.DiskRead = r; s.DiskWrite = w; s.DiskLatencyMs = lat; continue; }
+                s.Disks.Add(new DiskIo { Name = name, Read = r, Write = w, Active = act, LatencyMs = lat });
                 s.DiskActive = Math.Max(s.DiskActive, act);
             }
 
@@ -155,12 +170,13 @@ namespace SysMonApp
                 qProc.Collect();
                 var pc = Group(qProc.Read(cProcCpu));
                 var pm = Group(qProc.Read(cProcMem));
+                var pio = Group(qProc.Read(cProcIo));
                 s.Procs = new List<ProcInfo>();
                 foreach (var name in pc.Keys.Union(pm.Keys, StringComparer.OrdinalIgnoreCase))
                 {
-                    double c, mm;
-                    pc.TryGetValue(name, out c); pm.TryGetValue(name, out mm);
-                    s.Procs.Add(new ProcInfo { Name = name, Cpu = Math.Min(100, c / nCpu), Mem = mm });
+                    double c, mm, io;
+                    pc.TryGetValue(name, out c); pm.TryGetValue(name, out mm); pio.TryGetValue(name, out io);
+                    s.Procs.Add(new ProcInfo { Name = name, Cpu = Math.Min(100, c / nCpu), Mem = mm, Io = io });
                 }
                 s.TopCpu = pc.OrderByDescending(k => k.Value).Take(3)
                              .Select(k => new ProcInfo { Name = k.Key, Value = Math.Min(100, k.Value / nCpu) }).ToList();

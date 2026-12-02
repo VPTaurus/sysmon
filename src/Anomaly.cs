@@ -140,6 +140,9 @@ namespace SysMonApp
                      "Memory nearly full: " + Fmt.Pct(r.Ram) + " (" + r.RamGB.ToString("0.0") + " GB used)" + Context("ram", r), 30, true);
             if (Sustain("disk-busy", r.DiskBusy >= 95, 120))
                 Fire("disk-busy", "warning", "disk", r.DiskBusy, double.NaN, "Disk saturated: over 95% busy for 2 minutes" + Context("disk", r), 30);
+            if (Sustain("disk-slow", !double.IsNaN(r.DiskLat) && r.DiskLat >= 50, 60))
+                Fire("disk-slow", r.DiskLat >= 200 ? "critical" : "warning", "disk", r.DiskLat, double.NaN,
+                     "Disk responding slowly: " + r.DiskLat.ToString("0") + " ms per operation for a minute (normally under 10 ms)" + Context("disk", r), 30);
             if (Sustain("gpu-high", r.GpuMax >= 95, 300))
                 Fire("gpu-high", "info", "gpu", r.Gpu, double.NaN, "GPU at full load for 5 minutes", 60);
             if (!double.IsNaN(r.PingLoss))

@@ -38,7 +38,7 @@ namespace SysMonApp
             actions.Clear(); Status.Clear();
             if (!s.HotkeysOn) return;
             Register(1, "dashboard", s.HotkeyDashboard, ToggleDashboard);
-            Register(2, "widget", s.HotkeyWidget, () => { s.WidgetVisible = !Program.W.IsVisible; Program.Apply(); });
+            Register(2, "widget", s.HotkeyWidget, Program.ToggleWidget);
             Register(3, "clickthrough", s.HotkeyClickThrough, () => { s.ClickThrough = !s.ClickThrough; Program.Apply(); });
             Register(4, "awake", s.HotkeyAwake, Utilities.ToggleAwake);
         }

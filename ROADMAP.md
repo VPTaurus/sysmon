@@ -1,11 +1,31 @@
 # SysMon roadmap
 
+## Next: widget control panel (planned for the home PC)
+
+A small row / grid of quick-action buttons in the widget (collapsible, user picks which buttons and their order).
+
+- [ ] **Power timer** – shut down / restart / sleep in 15 min, 30 min, 1 h, 2 h or at a set time, with a countdown
+      in the widget and a one-click cancel (`shutdown /s /t N`, `shutdown /a`; sleep via SetSuspendState).
+- [ ] **Lights off (RGB / LEDs)** – depends on the home PC's hardware. Most universal route: **OpenRGB** (free, supports
+      most motherboards, RAM, GPUs, keyboards, mice) with its SDK server enabled; SysMon sends "all off" / restores a
+      profile. Vendor alternatives if OpenRGB doesn't cover a device: Corsair iCUE SDK, Razer Chroma SDK, Logitech LED SDK,
+      ASUS Aura. Laptop keyboard backlight is vendor-specific. *Check the home PC's devices first.*
+- [ ] Instant actions: lock, sleep, monitor off, restart.
+- [ ] Sound: mute / unmute, volume, switch output device (speakers / headset).
+- [ ] Display: night light / dark mode toggle, brightness (laptops).
+- [ ] Focus: Do Not Disturb on/off, keep awake (already exists, move into the panel).
+- [ ] Network: Wi-Fi / Bluetooth on/off (Windows radio API, no admin).
+- [ ] Quick launch: user-defined buttons for apps, folders, websites or scripts.
+- [ ] Optional hotkey per button; same buttons available from the tray menu.
+
 ## Backlog
 
 - [ ] Clock in the taskbar readout (Windows already shows one there, so skipped for now)
 - [ ] Per-monitor DPI awareness – skipped for now: all 3 monitors run at 100 %, so it changes nothing visible.
       Worth doing when screens with different scaling are used together (e.g. laptop display at 150 % + 100 % monitors).
 - [ ] Code signing (avoids the SmartScreen "unknown publisher" warning for downloads)
+- [ ] Explanations for common processes (MsMpEng = Defender scan, ...) in alerts, process table and reports
+- [ ] Not possible without admin rights: CPU temperature (non-NVIDIA), fan speeds, per-app network usage, power draw
 
 ## Done
 
@@ -31,3 +51,6 @@
 - Compare periods: overlay previous period / same time yesterday / last week as dashed lines, card deltas
 - Per-user install / uninstall: Settings > Apps entry, Start Menu, install offer for downloaded copies, clean uninstall
 - Keep awake until a set time (tray one-click "Until 17:30", time dialog, Settings; earlier time = tomorrow)
+- Widget hides while the dashboard is open (back on close / minimise / Esc / "Widget" button)
+- New readings: CPU clock, disk latency, per-app disk I/O, memory commit, battery health; disk-latency anomaly rule (self-test 17/17)
+- Health & cleanup page: score + 11 checks with explanations and actions; confirmed temp cleanup / Recycle Bin

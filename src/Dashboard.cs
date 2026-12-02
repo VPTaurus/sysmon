@@ -73,6 +73,7 @@ namespace SysMonApp
                 else if (e.Key == Key.Escape && expanded >= 0) { ToggleExpand(expanded); e.Handled = true; }
                 else if (e.Key == Key.Escape && focus != null) { Unfocus(); e.Handled = true; }
                 else if (e.Key == Key.Escape && fullscreen) { ToggleFullscreen(); e.Handled = true; }
+                else if (e.Key == Key.Escape) { Program.SwitchToWidget(); e.Handled = true; }   // nothing left to undo: back to the widget
             };
             Build();
             Load();
@@ -146,6 +147,10 @@ namespace SysMonApp
             hdr.Children.Add(titleSp);
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var toWidget = Pill("↘  Widget", false, Program.SwitchToWidget);
+            toWidget.ToolTip = "Close the dashboard and go back to the floating widget (Esc)";
+            actions.Children.Add(toWidget);
+            actions.Children.Add(Pill("Health", false, HealthWindow.ShowWindow));
             actions.Children.Add(Pill("Daily report", false, () => ReportWindow.ShowDay(DateTime.Today.AddDays(-1))));
             actions.Children.Add(Pill("Export CSV", false, Export));
             actions.Children.Add(Pill("Logs folder", false, () => { Directory.CreateDirectory(LogStore.Dir); Process.Start("explorer.exe", "\"" + LogStore.Dir + "\""); }));
@@ -393,13 +398,15 @@ namespace SysMonApp
         void AddCard(Panel p, string key, string title, Brush accent)
         {
             var sp = new StackPanel();
-            sp.Children.Add(Txt(title, T.Muted, 11, true));
+            var tt = Txt(title, T.Muted, 11, true);
+            tt.TextTrimming = TextTrimming.CharacterEllipsis;
+            sp.Children.Add(tt);
             var v = Txt("-", accent, 22, true);
             var sub = Txt("", T.Faint, 10.5);
             sub.TextTrimming = TextTrimming.CharacterEllipsis;
             sp.Children.Add(v); sp.Children.Add(sub);
             p.Children.Add(Panel(sp, new Thickness(4, 0, 4, 0)));
-            cards[key] = new[] { v, sub };
+            cards[key] = new[] { v, sub, tt };
         }
 
         // ---- expandable charts
@@ -589,22 +596,24 @@ namespace SysMonApp
             var sp = new StackPanel();
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition());
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
             int rows = 13;
-            procCells = new TextBlock[rows, 3];
+            procCells = new TextBlock[rows, 4];
             g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(22) });
             procTitle = Txt("PROCESSES", T.Muted, 11, true);
             procTitle.TextTrimming = TextTrimming.CharacterEllipsis;
             g.Children.Add(procTitle);
             AddSortHeader(g, "CPU", "cpu", 1);
             AddSortHeader(g, "MEMORY", "mem", 2);
+            AddSortHeader(g, "DISK", "io", 3);
             for (int r = 0; r < rows; r++)
             {
                 g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(19) });
-                for (int c = 0; c < 3; c++)
+                for (int c = 0; c < 4; c++)
                 {
-                    var t = Txt("", c == 0 ? T.Fg : c == 1 ? T.Cpu : T.Ram, 12, c > 0);
+                    var t = Txt("", c == 0 ? T.Fg : c == 1 ? T.Cpu : c == 2 ? T.Ram : T.Read, 12, c > 0);
                     t.TextTrimming = TextTrimming.CharacterEllipsis;
                     if (c > 0) t.HorizontalAlignment = HorizontalAlignment.Right;
                     Grid.SetRow(t, r + 1); Grid.SetColumn(t, c);
@@ -761,6 +770,12 @@ namespace SysMonApp
         {
             if (s == null) return;
             cards["cpu"][0].Text = Fmt.Pct(s.Cpu);
+            cards["cpu"][2].Text = double.IsNaN(s.CpuGHz) ? "CPU" : "CPU  ·  " + s.CpuGHz.ToString("0.00") + " GHz";
+            cards["ram"][2].Text = s.CommitLimitGB > 0 ? string.Format("MEMORY  ·  commit {0:0} / {1:0} GB", s.CommitGB, s.CommitLimitGB) : "MEMORY";
+            cards["disk"][2].Text = double.IsNaN(s.DiskLatencyMs) ? "DISK I/O" : "DISK I/O  ·  " + s.DiskLatencyMs.ToString(s.DiskLatencyMs < 10 ? "0.0" : "0") + " ms";
+            cards["disk"][2].Foreground = !double.IsNaN(s.DiskLatencyMs) && s.DiskLatencyMs >= 50 ? T.Bad : T.Muted;
+            var bh = Health.BatteryHealth;
+            cards["bat"][2].Text = bh != null && bh.HealthPct > 0 ? "BATTERY  ·  health " + bh.HealthPct.ToString("0") + "%" : "BATTERY";
             cards["ram"][0].Text = Fmt.Pct(s.MemLoad);
             cards["gpu"][0].Text = s.HasGpu ? Fmt.Pct(s.Gpu) : "n/a";
             cards["disk"][0].Text = Fmt.Rate(s.DiskRead + s.DiskWrite, false);
@@ -1042,7 +1057,9 @@ namespace SysMonApp
                 list = lastProcs ?? new List<ProcInfo>();
                 procTitle.Text = "PROCESSES";
             }
-            list = (procSort == "mem" ? list.OrderByDescending(x => x.Mem) : list.OrderByDescending(x => x.Cpu).ThenByDescending(x => x.Mem)).ToList();
+            list = (procSort == "mem" ? list.OrderByDescending(x => x.Mem)
+                  : procSort == "io" ? list.OrderByDescending(x => x.Io).ThenByDescending(x => x.Cpu)
+                  : list.OrderByDescending(x => x.Cpu).ThenByDescending(x => x.Mem)).ToList();
             for (int r = 0; r < procCells.GetLength(0); r++)
             {
                 bool has = r < list.Count;
@@ -1053,6 +1070,8 @@ namespace SysMonApp
                 procCells[r, 0].FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal;
                 procCells[r, 1].Text = has ? list[r].Cpu.ToString("0.0") + "%" : "";
                 procCells[r, 2].Text = has ? Fmt.Size(list[r].Mem) : "";
+                procCells[r, 3].Text = has && list[r].Io >= 1024 ? Fmt.Rate(list[r].Io, false) : has ? "-" : "";
+                procCells[r, 3].ToolTip = "Disk and other I/O by this app (Windows counts disk, network-share and device I/O together)";
             }
         }
 

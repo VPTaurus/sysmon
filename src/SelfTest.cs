@@ -42,7 +42,7 @@ namespace SysMonApp
                 T = t, Cpu = cpu, CpuMax = cpu + 10, Ram = j(55, 2), RamGB = 8.5, Gpu = j(5, 2), GpuMax = j(10, 3), GpuMem = 1,
                 DiskR = j(2 * MB, MB), DiskW = j(1 * MB, 0.5 * MB), DiskBusy = j(5, 3), Rx = j(50 * 1024, 30 * 1024), Tx = j(20 * 1024, 10 * 1024),
                 RxBytes = 500000, TxBytes = 200000, Ping = j(10, 2), PingMax = j(14, 3), PingLoss = 0, Bat = 80, OnAc = 1,
-                TopCpu = "chrome", TopCpuPct = 4, TopMem = "chrome", TopMemBytes = 2.5 * GB
+                TopCpu = "chrome", TopCpuPct = 4, TopMem = "chrome", TopMemBytes = 2.5 * GB, DiskLat = j(1.5, 1), CpuGHz = j(2.5, 0.5), CommitGB = 20
             };
         }
 
@@ -64,6 +64,7 @@ namespace SysMonApp
                 new Scenario("GPU jumps to 80%", "GPU usage unusually high", 4, (d, t, m, r, p) => { r.Gpu = 80; r.GpuMax = 90; }),
                 new Scenario("GPU at full load for 7 min", "GPU at full load", 7, (d, t, m, r, p) => { r.Gpu = 97; r.GpuMax = 99; }),
                 new Scenario("Disk burst 150 MB/s", "Disk activity unusually high", 4, (d, t, m, r, p) => { r.DiskR = 150 * MB; }),
+                new Scenario("Disk latency 150 ms", "Disk responding slowly", 3, (d, t, m, r, p) => { r.DiskLat = 150; }),
                 new Scenario("Download burst 30 MB/s", "Download traffic unusually high", 4, (d, t, m, r, p) => { r.Rx = 30 * MB; }),
                 new Scenario("Upload burst 5 MB/s", "Upload traffic unusually high", 4, (d, t, m, r, p) => { r.Tx = 5 * MB; }),
                 new Scenario("Ping rises to 250 ms", "Ping latency unusually high", 4, (d, t, m, r, p) => { r.Ping = 250; r.PingMax = 300; }),

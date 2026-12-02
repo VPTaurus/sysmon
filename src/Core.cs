@@ -61,6 +61,7 @@ namespace SysMonApp
         public string DashRange { get; set; }
         public string DashCompare { get; set; }     // Off | Previous | Yesterday | LastWeek
         public string InstallPromptVersion { get; set; }   // version for which "install?" was already asked
+        public bool HideWidgetWithDashboard { get; set; }  // the dashboard replaces the floating widget while open
         public bool HotkeysOn { get; set; }
         public string HotkeyDashboard { get; set; }
         public string HotkeyWidget { get; set; }
@@ -92,7 +93,7 @@ namespace SysMonApp
             HotkeyAwake = "Ctrl+Alt+K"; KeepAwakeScreen = true; AwakeUntilTime = "17:30";
             NudgeOn = false; NudgeFrom = "08:00"; NudgeTo = "18:00"; NudgeWeekdays = true; NudgeIdleMin = 4;
             ShowClock = true; ClockSeconds = false; ClockDate = true; StartupView = "Remember";
-            UpdateCheck = true; LastUpdateCheck = ""; SkipVersion = ""; DashCompare = "Off";
+            UpdateCheck = true; LastUpdateCheck = ""; SkipVersion = ""; DashCompare = "Off"; HideWidgetWithDashboard = true;
             DailyReport = true; DailyReportTime = "09:00"; LastReportShown = "";
             HotkeysOn = true; HotkeyDashboard = "Ctrl+Alt+M"; HotkeyWidget = "Ctrl+Alt+W"; HotkeyClickThrough = "Ctrl+Alt+C";
             WidgetVisible = true; TaskbarReadout = false; TaskbarOffset = -1;
